@@ -30,9 +30,11 @@ PLUGINS = repo_plugins()
 
 
 def _files(name):
+    """Fichiers du plugin (pas ses tests : ils peuvent fabriquer des .exp avec l'interne de SnooPy)."""
     p = os.path.join(ROOT, name)
     if os.path.isdir(p):
-        for d, _dirs, files in os.walk(p):
+        for d, dirs, files in os.walk(p):
+            dirs[:] = [x for x in dirs if x not in SKIP]
             yield from (os.path.join(d, f) for f in files if f.endswith(".py"))
     else:
         yield p + ".py"

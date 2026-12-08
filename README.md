@@ -10,7 +10,7 @@ Guide complet pour écrire un plugin : `docs/PLUGINS.md` dans le dépôt SnooPy.
 
 | Plugin | Ce qu'il fait | Version | API | SnooPy testé |
 |---|---|---|---|---|
-| *(aucun pour l'instant)* | | | | |
+| `tdr` | Fichier ▸ Importer des signaux ▸ Ajouter des données TDR (profondeur, température) à un .exp : CSV d'enregistreur TDR converti en .bin, nouveau groupe d'acquisition placé d'après l'heure du CSV (UTC par défaut) | 1.1 | 1 | 0.9.6 + API add_signal_group |
 
 ## Installer un plugin
 
