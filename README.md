@@ -1,91 +1,94 @@
 # snoopy.plugin
 
-Plugins pour [SnooPy](https://github.com/palibourel0/SnooPy) développés en dehors du
-logiciel : en cours de développement, propres à un projet ou à un laboratoire. Les plugins
-utiles à tous sont fournis avec SnooPy lui-même (`snoopy/plugins/`).
+Plugins for [SnooPy](https://github.com/palibourel0/SnooPy) developed outside the software:
+work in progress, or specific to a project or a lab. Plugins useful to everyone ship with
+SnooPy itself (`snoopy/plugins/`).
 
-Guide complet pour écrire un plugin : `docs/PLUGINS.md` dans le dépôt SnooPy.
+Full guide to writing a plugin: `docs/PLUGINS.md` in the SnooPy repository.
 
 ## Plugins
 
-| Plugin | Ce qu'il fait | Version | API | SnooPy testé |
+| Plugin | What it does | Version | API | Tested with SnooPy |
 |---|---|---|---|---|
-| `tdr` | Fichier ▸ Importer des signaux ▸ Ajouter des données TDR (profondeur, température) à un .exp : CSV d'enregistreur TDR converti en .bin, nouveau groupe d'acquisition placé d'après l'heure du CSV (UTC par défaut) | 1.1 | 1 | 0.9.6 + API add_signal_group |
-| `imu3d` | Outils ▸ Orientation 3D (IMU) + panneau « Orientation 3D » : le logger en 3D au curseur, voies d'angles (Roll, Pitch, Heading, Tilt from vertical) par rapport à une position de référence (mise à plat) ; accéléromètre (+ magnétomètre), ou fusion avec le gyroscope (filtre de Mahony, calculé une fois en tâche de fond, mis en cache) ; modèle 3D importé (STL, OBJ ; aligné sur ses axes, orientation en degrés, couleur) | 0.4 | 1 | 0.9.6 + API add_combine (index), recording_state, cache_dir |
+| `tdr` | File ▸ Import signals ▸ Add TDR data (depth, temperature) to an .exp: the TDR logger's CSV is converted to .bin, as a new acquisition group placed by the CSV time (UTC by default) | 1.1 | 1 | 0.9.6 + API add_signal_group |
 
-## Installer un plugin
+`imu3d` (3D orientation) has shipped with SnooPy since 2026-12-08 (`snoopy/plugins/imu3d/`):
+a copy installed from this repository should be uninstalled (Tools ▸ Plugins… ▸ Uninstall).
 
-Dans SnooPy : **Outils ▸ Plugins… ▸ Installer un plugin (.zip)…**, puis choisir :
+## Installing a plugin
 
-- l'archive de ce dépôt (GitHub ▸ **Code ▸ Download ZIP**) : SnooPy propose de choisir le
-  plugin à installer, ou tous ;
-- ou le `.zip` d'un seul plugin (son dossier).
+In SnooPy: **Tools ▸ Plugins… ▸ Install a plugin (.zip)…**, then choose:
 
-Relancer SnooPy. Le plugin apparaît dans Outils ▸ Plugins (actif, désactivé ou en erreur
-avec le message complet). Une version déjà installée est gardée dans
-`%APPDATA%\SnooPy\plugins_backup\`.
+- the archive of this repository (GitHub ▸ **Code ▸ Download ZIP**): SnooPy lets you pick the
+  plugin to install, or all of them;
+- or the `.zip` of a single plugin (its folder).
 
-Les plugins fonctionnent avec `SnooPy.exe` s'ils n'utilisent que les bibliothèques qu'il
-contient (numpy, scipy, scikit-learn, umap-learn, PySide6, pyqtgraph, h5py). Sinon,
-lancer SnooPy depuis Python, dans un environnement où la bibliothèque est installée
-(voir `requirements.txt` du plugin).
+Restart SnooPy. The plugin appears in Tools ▸ Plugins (enabled, disabled, or in error with the
+full message). A version already installed is kept in `%APPDATA%\SnooPy\plugins_backup\`.
+To update a plugin, install the new `.zip`: no need to uninstall first.
 
-## Développer
+Plugins work with `SnooPy.exe` if they only use the libraries it contains (numpy, scipy,
+scikit-learn, umap-learn, numba, PySide6, pyqtgraph, PyOpenGL, h5py). Otherwise, run SnooPy
+from Python, in an environment where the library is installed (see the plugin's
+`requirements.txt`).
 
-Cloner ce dépôt **à côté** de SnooPy :
+## Developing
+
+Clone this repository **next to** SnooPy:
 
 ```
-D:\Python\SnooPy          (dépôt SnooPy)
-D:\Python\snoopy.plugin   (ce dépôt)
+D:\Python\SnooPy          (SnooPy repository)
+D:\Python\snoopy.plugin   (this repository)
 ```
 
-Lancer SnooPy avec les plugins du dépôt, sans rien copier (environnement conda `pysleep`) :
+Run SnooPy with the plugins of this repository, without copying anything (conda environment
+`pysleep`):
 
 ```powershell
 cd D:\Python\SnooPy
 $env:SNOOPY_PLUGIN_PATH = "D:\Python\snoopy.plugin"; python -m snoopy
 ```
 
-Tests (tous les plugins) :
+Tests (all plugins):
 
 ```powershell
 python -m pytest D:\Python\snoopy.plugin
 ```
 
-### Nouveau plugin
+### New plugin
 
-1. Copier `docs/plugin_template/` à la racine du dépôt sous un nouveau nom (minuscules,
-   sans espace : `spindles/`), changer `id`, `name`, `author`, `description`.
-2. Organisation conseillée :
+1. Copy `docs/plugin_template/` to the root of this repository under a new name (lowercase,
+   no space: `spindles/`), change `id`, `name`, `author`, `description`.
+2. Suggested layout:
    ```
    spindles/
-       __init__.py       la classe Plugin : métadonnées + activate() (déclarations seulement)
-       compute.py        les calculs, sans interface : testables seuls
-       dialog.py         les fenêtres (PySide6), importées seulement quand on en a besoin
-       tests/            tests pytest (test_*.py)
-       requirements.txt  seulement si une bibliothèque absente de SnooPy.exe est nécessaire
+       __init__.py       the Plugin class: metadata + activate() (declarations only)
+       compute.py        the computations, without GUI: testable on their own
+       dialog.py         the windows (PySide6), imported only when needed
+       tests/            pytest tests (test_*.py)
+       requirements.txt  only if a library missing from SnooPy.exe is needed
    ```
-3. Ajouter une ligne au tableau « Plugins » ci-dessus.
+3. Add a row to the "Plugins" table above.
 
-### Règles
+### Rules
 
-- **Importer seulement `snoopy.plugin`** de SnooPy (`tests/test_plugins.py` le vérifie). Le
-  reste de SnooPy est interne et peut changer. S'il manque une fonction, l'ajouter à l'API de
-  SnooPy (`snoopy/plugin.py`) plutôt que d'importer l'interne.
-- Ne jamais modifier les données de l'utilisateur : un plugin crée de NOUVELLES pistes ou de
-  NOUVEAUX fichiers.
-- Noms écrits dans les fichiers en anglais, sans abréviation ; libellés de l'interface traduits
+- **Import only `snoopy.plugin`** from SnooPy (`tests/test_plugins.py` checks it). The rest of
+  SnooPy is internal and may change. If a function is missing, add it to SnooPy's API
+  (`snoopy/plugin.py`) rather than importing internal code.
+- Never modify the user's data: a plugin creates NEW tracks or NEW files.
+- Names written into files in English, without abbreviation; GUI labels translated
   (`translations`).
-- Calculs longs dans un fil d'exécution, avec progression et Annuler.
+- Long computations in a worker thread, with progress and Cancel.
+- Documentation and messages in English.
 
-### Tests automatiques
+### Automatic tests
 
-À chaque push et chaque lundi, GitHub Actions lance les tests contre la dernière version de
-SnooPy (`.github/workflows/tests.yml`) : un changement de SnooPy qui casse un plugin est
-signalé. Si le dépôt SnooPy est privé, enregistrer un jeton de lecture dans les secrets de
-ce dépôt sous le nom `SNOOPY_TOKEN`.
+On every push and every Monday, GitHub Actions runs the tests against the latest SnooPy
+(`.github/workflows/tests.yml`): a SnooPy change that breaks a plugin is reported. If the
+SnooPy repository is private, store a read token in this repository's secrets as
+`SNOOPY_TOKEN`.
 
-### Faire entrer un plugin dans SnooPy
+### Moving a plugin into SnooPy
 
-Un plugin mûr et utile à tous : déplacer son dossier dans `snoopy/plugins/` de SnooPy et
-l'ajouter à la liste `BUILTIN` (il sera inclus dans `SnooPy.exe`).
+A mature plugin useful to everyone: move its folder into SnooPy's `snoopy/plugins/` and add it
+to the `BUILTIN` list (it will then be included in `SnooPy.exe`).
