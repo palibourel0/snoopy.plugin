@@ -11,6 +11,7 @@ Guide complet pour écrire un plugin : `docs/PLUGINS.md` dans le dépôt SnooPy.
 | Plugin | Ce qu'il fait | Version | API | SnooPy testé |
 |---|---|---|---|---|
 | `tdr` | Fichier ▸ Importer des signaux ▸ Ajouter des données TDR (profondeur, température) à un .exp : CSV d'enregistreur TDR converti en .bin, nouveau groupe d'acquisition placé d'après l'heure du CSV (UTC par défaut) | 1.1 | 1 | 0.9.6 + API add_signal_group |
+| `imu3d` | Outils ▸ Orientation 3D (IMU) + panneau « Orientation 3D » : le logger en 3D au curseur, voies d'angles (Roll, Pitch, Heading, Tilt from vertical) par rapport à une position de référence (mise à plat) ; accéléromètre (+ magnétomètre) ; gyroscope et modèles 3D à venir | 0.1 | 1 | 0.9.6 + API add_combine, recording_state |
 
 ## Installer un plugin
 
