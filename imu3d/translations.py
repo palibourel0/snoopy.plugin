@@ -40,4 +40,36 @@ EN = {
     "Réglages…": "Settings…",
     "Vue initiale": "Initial view",
     "Vue 3D indisponible (OpenGL)": "3D view unavailable (OpenGL)",
+    "Modèle 3D": "3D model",
+    "Modèles 3D": "3D models",
+    "Modèle 3D illisible": "Unreadable 3D model",
+    "Importer un modèle (STL, OBJ)…": "Import a model (STL, OBJ)…",
+    "Importer un modèle 3D": "Import a 3D model",
+    "Tourner autour de": "Rotate about",
+    "Boîtier par défaut": "Default box",
+    "faces": "faces",
+    "tournez-le (clic droit ▸ Modèle 3D) pour l'aligner sur les axes du logger":
+        "rotate it (right-click ▸ 3D model) to align it with the logger axes",
+    "Gyroscope (fusion)": "Gyroscope (fusion)",
+    "Fusion accéléromètre + gyroscope (+ magnétomètre) : orientation juste pendant les mouvements ; "
+    "calculée une fois sur tout l'enregistrement, en tâche de fond":
+        "Accelerometer + gyroscope (+ magnetometer) fusion: correct orientation during movements; "
+        "computed once over the whole recording, in the background",
+    "Confiance gyroscope ↔ accéléromètre : « Lisse » ignore mieux les secousses, « Réactif » corrige "
+    "plus vite la dérive du gyroscope":
+        "Gyroscope ↔ accelerometer trust: “Smooth” better ignores jolts, “Responsive” corrects "
+        "gyroscope drift faster",
+    "Réactif (suit l'accéléromètre)": "Responsive (follows the accelerometer)",
+    "Équilibré": "Balanced",
+    "Lisse (suit le gyroscope)": "Smooth (follows the gyroscope)",
+    "Filtre": "Filter",
+    "Choisissez trois voies différentes pour le gyroscope (ou décochez-le).":
+        "Choose three different channels for the gyroscope (or uncheck it).",
+    "fusion avec le gyroscope": "fusion with the gyroscope",
+    "fusion en cours": "fusion in progress",
+    "accéléromètre": "accelerometer",
+    "magnétomètre": "magnetometer",
+    "Fusion impossible": "Fusion failed",
+    "Orientation calculée avec le gyroscope : voies d'angles mises à jour":
+        "Orientation computed with the gyroscope: angle channels updated",
 }

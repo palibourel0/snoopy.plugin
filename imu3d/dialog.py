@@ -29,8 +29,10 @@ class OrientationDialog(QDialog):
             grid.addWidget(QLabel(f"<b>{ax}</b>"), 0, 1 + 2 * c)
         self.combos, self.sign_boxes = {}, {}
         self.use_mag = QCheckBox(tr("Magnétomètre (cap)"))
-        for r, (k, label) in enumerate((("acc", tr("Accéléromètre")), ("mag", None)), start=1):
-            grid.addWidget(QLabel(label) if label else self.use_mag, r, 0)
+        self.use_gyro = QCheckBox(tr("Gyroscope (fusion)"))
+        checks = {"mag": self.use_mag, "gyro": self.use_gyro}
+        for r, (k, label) in enumerate((("acc", tr("Accéléromètre")), ("mag", None), ("gyro", None)), start=1):
+            grid.addWidget(QLabel(label) if label else checks[k], r, 0)
             cur = self.st.get(k) or [None] * 3
             self.combos[k], self.sign_boxes[k] = [], []
             for c in range(3):
@@ -51,10 +53,25 @@ class OrientationDialog(QDialog):
                 self.combos[k].append(co)
                 self.sign_boxes[k].append(sg)
         self.use_mag.setChecked(bool(self.st.get("mag")))
+        self.use_gyro.setChecked(bool(self.st.get("gyro")))
+        self.use_gyro.setToolTip(tr("Fusion accéléromètre + gyroscope (+ magnétomètre) : orientation juste pendant "
+                                    "les mouvements ; calculée une fois sur tout l'enregistrement, en tâche de fond"))
+        self.gain = QComboBox()
+        for key, lab in (("fast", tr("Réactif (suit l'accéléromètre)")), ("balanced", tr("Équilibré")),
+                         ("smooth", tr("Lisse (suit le gyroscope)"))):
+            self.gain.addItem(lab, key)
+        self.gain.setCurrentIndex(max(0, self.gain.findData(self.st.get("fusion", {}).get("gain", "balanced"))))
+        self.gain.setToolTip(tr("Confiance gyroscope ↔ accéléromètre : « Lisse » ignore mieux les secousses, "
+                                "« Réactif » corrige plus vite la dérive du gyroscope"))
+        hg = QHBoxLayout()
+        hg.addWidget(QLabel(tr("Filtre")))
+        hg.addWidget(self.gain)
+        hg.addStretch(1)
+        grid.addLayout(hg, 4, 1, 1, 6)
         note = QLabel(tr("Voies calibrées (« … cal ») proposées d'abord. Changez l'ordre ou le signe si les axes "
                          "du capteur ont été recâblés ; sans magnétomètre, pas de cap (roll, pitch seulement)."))
         note.setWordWrap(True)
-        grid.addWidget(note, 3, 0, 1, 7)
+        grid.addWidget(note, 5, 0, 1, 7)
         lay.addWidget(g1)
 
         # --- 2. référence
@@ -130,8 +147,15 @@ class OrientationDialog(QDialog):
             QMessageBox.warning(self, self.windowTitle(), tr("Choisissez trois voies différentes pour le magnétomètre "
                                                              "(ou décochez-le)."))
             return False
+        gyro = self._picked("gyro") if self.use_gyro.isChecked() else None
+        if self.use_gyro.isChecked() and gyro is None:
+            QMessageBox.warning(self, self.windowTitle(), tr("Choisissez trois voies différentes pour le gyroscope "
+                                                             "(ou décochez-le)."))
+            return False
+        gain = self.gain.currentData()
         changed = acc != self.st.get("acc") or mag != self.st.get("mag")
-        self.st["acc"], self.st["mag"] = acc, mag
+        self.st["acc"], self.st["mag"], self.st["gyro"] = acc, mag, gyro
+        self.st["fusion"] = {"gain": gain}
         if changed and self.st.get("ref"):               # axes changés : référence recalculée au même instant
             S.set_reference(self.app, self.st, self.st["ref"]["t"], self._mode())
         return True
@@ -169,4 +193,5 @@ class OrientationDialog(QDialog):
             S.set_mode(self.st, self._mode())
         wanted = [o for o, cb in self.outs.items() if cb.isChecked()]
         S.update_angle_lanes(self.app, self.st, wanted)
+        S.start_fusion(self.app, self.st)                 # gyroscope : calcul de fond (voies mises à jour à la fin)
         super().accept()

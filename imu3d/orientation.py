@@ -88,12 +88,17 @@ def mounting(acc_ref, mag_ref=None, mode="level"):
     C = _rot_between(a, np.array([0.0, 0.0, 1.0]))            # pesanteur de la référence -> −Z
     if mode == "full":
         m = None if mag_ref is None else (C @ np.asarray(mag_ref, np.float64))[None]
-        R = frame((C @ a)[None], m)[0]
-        h = np.arctan2(R[0, 0], R[1, 0])                      # cap de X à la référence
-        ch, sh = np.cos(h), np.sin(h)
-        Rz = np.array([[ch, sh, 0.0], [-sh, ch, 0.0], [0.0, 0.0, 1.0]])   # nouvel X = cap de la référence
-        C = Rz @ C
+        C = zero_heading(C, frame((C @ a)[None], m)[0])
     return C
+
+
+def zero_heading(C, R_ref):
+    """C suivie d'une rotation autour de la verticale qui met à 0 le cap de X à la référence
+    (R_ref : orientation du corps à la référence, d'après C)."""
+    h = np.arctan2(R_ref[0, 0], R_ref[1, 0])
+    ch, sh = np.cos(h), np.sin(h)
+    Rz = np.array([[ch, sh, 0.0], [-sh, ch, 0.0], [0.0, 0.0, 1.0]])     # nouvel X = cap de la référence
+    return Rz @ np.asarray(C, np.float64)
 
 
 def body(V, signs=None, C=None):
