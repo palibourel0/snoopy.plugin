@@ -60,3 +60,25 @@ def test_prepare_centres_scales_and_rotates():
     ext = p.max(0) - p.min(0)
     assert ext.max() == pytest.approx(M.SIZE) and ext[1] == pytest.approx(M.SIZE)   # le long côté passe sur Y
     assert np.allclose(M.rot90("x", 4), np.eye(3))
+
+
+def test_principal_axes_aligns_long_axis_forward_and_flat_axis_up():
+    rng = np.random.default_rng(0)
+    pts = rng.uniform(-1, 1, (4000, 3)) * [5.0, 2.0, 0.5]      # long X, moyen Y, plat Z
+    pts = np.vstack([pts, [[9.0, 0, 0]] * 200])               # matière plus loin vers +X
+    Q = M.rot_deg("z", 37) @ M.rot_deg("x", -61) @ M.rot_deg("y", 18)
+    R = M.principal_axes(pts @ Q.T)
+    assert np.allclose(R @ R.T, np.eye(3), atol=1e-9) and np.isclose(np.linalg.det(R), 1)
+    back = R @ Q                                                # doit être ≈ identité (aux signes près)
+    assert np.allclose(np.abs(back), np.eye(3), atol=0.05)
+    assert back[0, 0] > 0                                       # avant = côté où la matière va plus loin
+    p = M.prepare(pts @ Q.T, R)
+    ext = p.max(0) - p.min(0)
+    assert ext[0] > ext[1] > ext[2]
+    assert np.allclose((p.max(0) + p.min(0)) / 2, 0, atol=1e-5)
+
+
+def test_rot_deg_matches_rot90():
+    for ax in "xyz":
+        assert np.allclose(M.rot_deg(ax, 90), M.rot90(ax))
+        assert np.allclose(M.rot_deg(ax, 360), np.eye(3))

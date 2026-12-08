@@ -27,7 +27,7 @@ def _label(p, labels):
 class Imu3dPlugin(Plugin):
     id = "imu3d"
     name = "IMU 3D orientation"
-    version = "0.3"
+    version = "0.4"
     author = "SnooPy"
     description = ("Vue 3D de l'orientation du logger au curseur (accéléromètre, magnétomètre) et voies "
                    "d'angles par rapport à une position de référence.")

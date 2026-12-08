@@ -7,7 +7,9 @@ import os
 
 import numpy as np
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QFileDialog, QLabel, QMenu, QMessageBox, QVBoxLayout
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (QColorDialog, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog,
+                               QFormLayout, QLabel, QMenu, QMessageBox, QVBoxLayout)
 
 from snoopy.plugin import Panel, css, tr
 
@@ -17,6 +19,7 @@ from . import state as S
 
 APP = None                    # PluginAPI, donné par le plugin à l'activation
 BOX = (1.6, 1.0, 0.35)        # boîtier par défaut : longueur (X), largeur (Y), épaisseur (Z)
+MODEL_COLOR = "#e6e1d6"      # modèle importé : clair (os, ivoire), visible sur le fond sombre
 
 
 def _box_mesh(lx, ly, lz):
@@ -94,7 +97,8 @@ class OrientationPanel(Panel):
         for i, c in enumerate(((1, .35, .35, 1), (.4, .9, .4, 1), (.45, .6, 1, 1))):   # axes X, Y, Z du logger
             e = np.zeros((2, 3), np.float32)
             e[1, i] = (1.4, 1.0, 0.9)[i]
-            self._body.append(gl.GLLinePlotItem(pos=e, color=c, width=3, antialias=True))
+            self._body.append(gl.GLLinePlotItem(pos=e, color=c, width=3, antialias=True,
+                                                glOptions="additive"))    # visibles à travers le modèle
         for it in self._body:
             self.gl.addItem(it)
 
@@ -103,7 +107,7 @@ class OrientationPanel(Panel):
         if self.gl is None:
             return
         md = model_of(st)
-        key = None if md is None else (md["path"], repr(md["rot"]))
+        key = None if md is None else (md["path"], repr(md["rot"]), md.get("color", MODEL_COLOR))
         if key == self._model_key:
             return
         gl = self._gl
@@ -114,8 +118,9 @@ class OrientationPanel(Panel):
                                      edgeColor=(.8, .8, .9, .6))
             else:
                 v, f = MD.read(md["path"])
+                c = QColor(md.get("color", MODEL_COLOR))
                 item = gl.GLMeshItem(meshdata=gl.MeshData(vertexes=MD.prepare(v, md["rot"]), faces=f),
-                                     shader="shaded", color=(.78, .62, .45, 1), smooth=False)
+                                     shader="shaded", color=(c.redF(), c.greenF(), c.blueF(), 1), smooth=False)
         except (OSError, ValueError) as e:
             self.info.setText(f"{tr('Modèle 3D illisible')} : {e}")
             st["model"] = None                      # boîtier par défaut
@@ -211,8 +216,14 @@ class OrientationPanel(Panel):
         sm = m.addMenu(tr("Modèle 3D"))
         sm.addAction(tr("Importer un modèle (STL, OBJ)…"), self.import_model)
         md = model_of(st)
+        acts = [sm.addAction(tr("Orienter…"), self.orient_dialog),
+                sm.addAction(tr("Aligner sur ses axes (le plus long vers l'avant, le plus court vers le haut)"),
+                             self.align_model)]
         for ax in "xyz":
-            a = sm.addAction(f"{tr('Tourner autour de')} {ax.upper()} +90°", lambda ax=ax: self.rotate_model(ax))
+            acts.append(sm.addAction(f"{tr('Tourner autour de')} {ax.upper()} +90°", lambda ax=ax: self.rotate_model(ax)))
+        acts += [sm.addAction(tr("Orientation du fichier"), self.reset_rotation),
+                 sm.addAction(tr("Couleur…"), self.color_model)]
+        for a in acts:
             a.setEnabled(md is not None)
         a = sm.addAction(tr("Boîtier par défaut"), self.default_model)
         a.setEnabled(md is not None)
@@ -235,10 +246,12 @@ class OrientationPanel(Panel):
         except (OSError, ValueError) as e:
             QMessageBox.warning(self, tr("Modèle 3D"), f"{p}\n\n{e}")
             return
-        self._store_model(app, st, {"path": p, "rot": np.eye(3).tolist()})
+        old = model_of(st)
+        color = old.get("color", MODEL_COLOR) if old else MODEL_COLOR
+        self._store_model(app, st, {"path": p, "rot": MD.principal_axes(v, f).tolist(), "color": color})
         app.settings.setValue("model_dir", os.path.dirname(p))
         app.message(f"{tr('Modèle 3D')} : {os.path.basename(p)} ({len(f)} {tr('faces')}) — "
-                    + tr("tournez-le (clic droit ▸ Modèle 3D) pour l'aligner sur les axes du logger"))
+                    + tr("aligné sur ses axes ; ajustez-le (clic droit ▸ Modèle 3D ▸ Orienter…)"), 10000)
 
     def rotate_model(self, axis):
         app = APP
@@ -246,7 +259,83 @@ class OrientationPanel(Panel):
         md = model_of(st)
         if md is None:
             return
-        self._store_model(app, st, {"path": md["path"], "rot": (MD.rot90(axis) @ np.asarray(md["rot"])).tolist()})
+        self._store_model(app, st, dict(md, rot=(MD.rot90(axis) @ np.asarray(md["rot"])).tolist()))
+
+    def align_model(self):
+        app = APP
+        st = S.ensure_defaults(app)
+        md = model_of(st)
+        if md is None:
+            return
+        try:
+            v, f = MD.read(md["path"])
+        except (OSError, ValueError) as e:
+            QMessageBox.warning(self, tr("Modèle 3D"), f"{md['path']}\n\n{e}")
+            return
+        self._store_model(app, st, dict(md, rot=MD.principal_axes(v, f).tolist()))
+
+    def reset_rotation(self):
+        app = APP
+        st = S.ensure_defaults(app)
+        md = model_of(st)
+        if md is not None:
+            self._store_model(app, st, dict(md, rot=np.eye(3).tolist()))
+
+    def color_model(self):
+        app = APP
+        st = S.ensure_defaults(app)
+        md = model_of(st)
+        if md is None:
+            return
+        c = QColorDialog.getColor(QColor(md.get("color", MODEL_COLOR)), self, tr("Couleur du modèle 3D"))
+        if c.isValid():
+            self._store_model(app, st, dict(md, color=c.name()))
+
+    def orient_dialog(self):
+        """Rotations libres (degrés) autour des axes X, Y, Z du logger, appliquées dans cet ordre à
+        l'orientation actuelle ; aperçu immédiat, Annuler revient à l'orientation de départ."""
+        app = APP
+        st = S.ensure_defaults(app)
+        md = model_of(st)
+        if md is None:
+            return
+        base = np.asarray(md["rot"], np.float64)
+        d = QDialog(self)
+        d.setWindowTitle(tr("Orienter le modèle 3D"))
+        lay = QFormLayout(d)
+        lay.addRow(QLabel(tr("Axes du logger : X rouge (avant), Y vert, Z bleu (haut). "
+                             "Rotations ajoutées à l'orientation actuelle.")))
+        boxes = {}
+        for ax in "xyz":
+            b = QDoubleSpinBox(d)
+            b.setRange(-180, 180)
+            b.setDecimals(0)
+            b.setSingleStep(5)
+            b.setSuffix(" °")
+            b.setWrapping(True)
+            boxes[ax] = b
+            lay.addRow(f"{tr('Autour de')} {ax.upper()}", b)
+
+        def rot():
+            R = base
+            for ax in "xyz":
+                R = MD.rot_deg(ax, boxes[ax].value()) @ R
+            return R
+
+        def preview():
+            st["model"] = dict(md, rot=rot().tolist())
+            self.refresh()
+        for b in boxes.values():
+            b.valueChanged.connect(preview)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel, parent=d)
+        bb.accepted.connect(d.accept)
+        bb.rejected.connect(d.reject)
+        lay.addRow(bb)
+        if d.exec():
+            self._store_model(app, st, dict(md, rot=rot().tolist()))
+        else:
+            st["model"] = md
+            self.refresh()
 
     def default_model(self):
         app = APP

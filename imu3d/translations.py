@@ -50,6 +50,18 @@ EN = {
     "faces": "faces",
     "tournez-le (clic droit ▸ Modèle 3D) pour l'aligner sur les axes du logger":
         "rotate it (right-click ▸ 3D model) to align it with the logger axes",
+    "aligné sur ses axes ; ajustez-le (clic droit ▸ Modèle 3D ▸ Orienter…)":
+        "aligned on its axes; adjust it (right-click ▸ 3D model ▸ Orient…)",
+    "Orienter…": "Orient…",
+    "Aligner sur ses axes (le plus long vers l'avant, le plus court vers le haut)":
+        "Align on its axes (longest forward, shortest up)",
+    "Orientation du fichier": "Orientation of the file",
+    "Couleur…": "Colour…",
+    "Couleur du modèle 3D": "3D model colour",
+    "Orienter le modèle 3D": "Orient the 3D model",
+    "Axes du logger : X rouge (avant), Y vert, Z bleu (haut). Rotations ajoutées à l'orientation actuelle.":
+        "Logger axes: X red (forward), Y green, Z blue (up). Rotations are added to the current orientation.",
+    "Autour de": "About",
     "Gyroscope (fusion)": "Gyroscope (fusion)",
     "Fusion accéléromètre + gyroscope (+ magnétomètre) : orientation juste pendant les mouvements ; "
     "calculée une fois sur tout l'enregistrement, en tâche de fond":

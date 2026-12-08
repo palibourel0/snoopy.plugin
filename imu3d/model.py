@@ -121,5 +121,43 @@ def prepare(v, rot=None, size=SIZE):
     v = v - (v.min(0) + v.max(0)) / 2
     if rot is not None:
         v = v @ np.asarray(rot, np.float64).T
+        v = v - (v.min(0) + v.max(0)) / 2                # rotation quelconque : recentré
     ext = float((v.max(0) - v.min(0)).max()) or 1.0
     return (v * (size / ext)).astype(np.float32)
+
+
+def rot_deg(axis, deg):
+    """Rotation de `deg` degrés autour de l'axe x, y ou z."""
+    a = np.radians(float(deg))
+    c, s = np.cos(a), np.sin(a)
+    return {"x": np.array([[1, 0, 0], [0, c, -s], [0, s, c]]),
+            "y": np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]]),
+            "z": np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])}[axis]
+
+
+def principal_axes(v, f=None):
+    """Rotation qui aligne le modèle sur ses axes principaux : le plus long sur X (avant du logger),
+    le moyen sur Y, le plus court sur Z (haut). Calculée sur la surface (centres des faces pondérés par
+    leur aire : indépendant de la densité du maillage) ; sens de chaque axe : côté où la matière
+    s'étend le plus loin (asymétrie positive), repère direct. Le fichier n'est pas modifié."""
+    v = np.asarray(v, np.float64)
+    if f is not None and len(f):
+        tri = v[np.asarray(f)]
+        p = tri.mean(1)
+        w = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
+        if w.sum() <= 0:
+            p, w = v, np.ones(len(v))
+    else:
+        p, w = v, np.ones(len(v))
+    w = w / w.sum()
+    c = (p * w[:, None]).sum(0)
+    q = p - c
+    cov = (q * w[:, None]).T @ q
+    val, vec = np.linalg.eigh(cov)
+    R = vec[:, np.argsort(val)[::-1]].T                  # lignes : axes du plus long au plus court
+    proj = q @ R.T
+    sk = (w[:, None] * proj ** 3).sum(0)
+    R[:2] *= np.where(sk[:2] < 0, -1.0, 1.0)[:, None]
+    if np.linalg.det(R) < 0:                              # Z déduit : repère direct
+        R[2] *= -1
+    return R
