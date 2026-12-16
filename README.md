@@ -95,3 +95,7 @@ SnooPy repository is private, store a read token in this repository's secrets as
 
 A mature plugin useful to everyone: move its folder into SnooPy's `snoopy/plugins/` and add it
 to the `BUILTIN` list (it will then be included in `SnooPy.exe`).
+
+## Development tool
+
+Written with Claude Opus 5.5 (Anthropic), used as a programming tool: it is not an author or a contributor.
