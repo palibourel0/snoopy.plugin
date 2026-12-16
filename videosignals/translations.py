@@ -1,5 +1,7 @@
 """English labels of the plugin (source labels in French)."""
 EN = {
+    "Les voies créées sont liées à la caméra : elles suivront ses recalages.":
+        "The channels created are linked to the camera: they will follow its resyncs.",
     "Mouvement dans la vidéo…": "Movement in the video…",
     "Mouvement dans la vidéo": "Movement in the video",
     "Mesure le mouvement dans des zones dessinées sur l'image d'une caméra et l'ajoute à l'enregistrement comme de nouvelles voies.":
@@ -24,7 +26,20 @@ EN = {
     "Compenser les changements d'éclairage": "Compensate for lighting changes",
     "Retire la variation de luminosité commune à toute l'image.":
         "Removes the brightness change common to the whole image.",
-    "Période": "Period", "Toute la vidéo": "Whole video", "Fenêtre affichée": "Displayed window",
+    "Cliquer ou glisser : aller à cet instant ; molette : zoom ; double-clic sur un morceau : l'analyser ou non":
+        "Click or drag: go to that time; wheel: zoom; double-click a segment: analyse it or not",
+    "Analyser ce morceau": "Analyse this segment", "Couper ici": "Cut here", "Supprimer la coupure": "Remove the cut",
+    "Commence un nouveau morceau à cette image : déplacer ensuite les zones, les autres morceaux ne changent pas":
+        "Starts a new segment at this image: then move the zones, the other segments do not change",
+    "Réunit ce morceau avec le précédent, dont il prend les zones": "Joins this segment to the previous one, and takes its zones",
+    "Trop près d'une coupure ou d'un bout de la vidéo.": "Too close to a cut or to an end of the video.",
+    "Morceau": "Segment", "déjà analysé": "already analysed", "à analyser": "to analyse",
+    "Les morceaux seront ajoutés à ce groupe.": "The segments will be added to this group.",
+    "Ce groupe existe déjà, avec d'autres zones ou une autre fréquence : choisir un autre nom.":
+        "This group already exists, with other zones or another rate: choose another name.",
+    "Nouveau groupe.": "New group.",
+    "Aucun morceau à analyser : tous sont décochés ou déjà analysés.":
+        "No segment to analyse: all are unchecked or already analysed.",
     "Nom du groupe": "Group name",
     "Aperçu": "Preview", "Calculer l'aperçu": "Compute the preview", "Lecture des images…": "Reading the images…",
     "Déplacer le trait : image à cet instant, pixels en mouvement en rouge.":

@@ -1,8 +1,10 @@
-"""Window: zones drawn on the image of a camera, settings, preview on an excerpt, then
-computation in a background thread and addition of the channels as a new acquisition group.
-Zones and settings are kept per recording (app.recording_state())."""
+"""Window: zones drawn on the image of a camera, time bar where the video is cut into segments (zones
+moved from one segment to the next), settings, preview on an excerpt, then computation in a background
+thread and addition of the channels as a new acquisition group, or to the group of a previous
+computation. Segments, zones and settings are kept per recording (app.recording_state())."""
 from __future__ import annotations
 
+import inspect
 import os
 import threading
 import time
@@ -14,12 +16,21 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                                QProgressDialog, QPushButton, QSpinBox, QVBoxLayout)
 
-from snoopy.plugin import add_signal_group, exp_problems, fmt_duration, free_group_name, ink, tr
+from snoopy.plugin import add_signal_group, exp_problems, fmt_clock, fmt_duration, free_group_name, ink, tr
 
 from . import motion as M
+from . import segments as G
 from .frames import span, video_frames, video_info
+from .timeline import TimeLine
+
+try:                                              # SnooPy > 0.9.8: segments added to the same group
+    from snoopy.plugin import extend_signal_group
+except ImportError:
+    extend_signal_group = None
 
 COLORS = ["#7aa2f7", "#e0af68", "#9ece6a", "#bb9af7", "#f7768e", "#7dcfff"]
+# channels linked to their camera: they follow its later resyncs (SnooPy > 0.9.8)
+LINKED = "camera" in inspect.signature(add_signal_group).parameters
 UNIT = 1000.0                                     # width of the image in the scene
 EVERY = (1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 50, 60)
 
@@ -63,6 +74,12 @@ class VideoSignalsDialog(QDialog):
         self.frames = None                        # preview: (times, images)
         self.task = None
         self._cam = None                          # camera whose zones are displayed
+        self.segs, self.cur = [], 0               # segments of the camera (segments.py), displayed one
+        self.runs = []                            # [(a, b, signature)] already in the group `run_group`
+        self.run_group = ""
+        self.cursor = self.t_img = 0.0            # cursor of the time bar; time of the image displayed
+        self.seek, self._want = None, None        # image being read; next one wanted
+        self._loading = False
 
         # --- image
         self.glw = pg.GraphicsLayoutWidget()
@@ -104,13 +121,41 @@ class VideoSignalsDialog(QDialog):
                                "deux images comparées."))
         self.comp = QCheckBox(tr("Compenser les changements d'éclairage"), checked=bool(st.get("compensate", True)))
         self.comp.setToolTip(tr("Retire la variation de luminosité commune à toute l'image."))
-        self.period = QComboBox()
-        self.period.addItem(tr("Toute la vidéo"), "all")
-        self.period.addItem(tr("Fenêtre affichée"), "view")
         self.group = QLineEdit()
+        self.group.textChanged.connect(lambda _t: self._refresh())
+        self.group_txt = QLabel(wordWrap=True)
+
+        # --- time bar
+        self.bar = TimeLine(self.rec.start)
+        self.bar.moved.connect(self.goto)
+        self.bar.toggled.connect(self._toggle)
+        self.bar.setToolTip(tr("Cliquer ou glisser : aller à cet instant ; molette : zoom ; double-clic sur un "
+                               "morceau : l'analyser ou non"))
+        self.clock = QLabel()
+        steps = QHBoxLayout()
+        steps.addWidget(self.clock)
+        for d in (-60, -10, -1, 1, 10, 60):
+            b = QPushButton(f"{d:+d} s".replace("-", "−"), autoDefault=False)
+            b.setMaximumWidth(58)
+            b.clicked.connect(lambda _c=False, d=d: self.goto(self.cursor + d))
+            steps.addWidget(b)
+        steps.addStretch()
+        self.on = QCheckBox(tr("Analyser ce morceau"))
+        self.on.clicked.connect(lambda _v: self._toggle(self.cur))
+        self.b_cut = QPushButton("✂ " + tr("Couper ici"), autoDefault=False)
+        self.b_cut.setToolTip(tr("Commence un nouveau morceau à cette image : déplacer ensuite les zones, "
+                                 "les autres morceaux ne changent pas"))
+        self.b_cut.clicked.connect(self.cut)
+        self.b_merge = QPushButton(tr("Supprimer la coupure"), autoDefault=False)
+        self.b_merge.setToolTip(tr("Réunit ce morceau avec le précédent, dont il prend les zones"))
+        self.b_merge.clicked.connect(self.merge)
+        for b in (self.on, self.b_cut, self.b_merge):
+            steps.addWidget(b)
+        self.seg_txt = QLabel()
 
         # --- preview
         self.plot = pg.PlotWidget()
+        self.plot.setMinimumHeight(150)
         self.plot.setLabel("left", tr("pixels en mouvement (%)"))
         self.plot.setLabel("bottom", "s")
         self.plot.setMouseEnabled(y=False)
@@ -132,12 +177,18 @@ class VideoSignalsDialog(QDialog):
         form.addRow(tr("Largeur d'analyse"), self.width_box)
         form.addRow(tr("Seuil"), self.thr)
         form.addRow(self.comp)
-        form.addRow(tr("Période"), self.period)
         form.addRow(tr("Nom du groupe"), self.group)
-        form.addRow(QLabel(tr("Synchroniser la vidéo avant : les voies créées ne suivront pas un recalage ultérieur "
+        form.addRow(self.group_txt)
+        form.addRow(QLabel(tr("Les voies créées sont liées à la caméra : elles suivront ses recalages.") if LINKED else
+                           tr("Synchroniser la vidéo avant : les voies créées ne suivront pas un recalage ultérieur "
                               "de la caméra."), wordWrap=True))
         top = QHBoxLayout()
-        top.addWidget(self.glw, 3)
+        left = QVBoxLayout()
+        left.addWidget(self.glw, 1)
+        left.addWidget(self.bar)
+        left.addLayout(steps)
+        left.addWidget(self.seg_txt)
+        top.addLayout(left, 3)
         top.addLayout(form, 2)
         bar = QHBoxLayout()
         bar.addWidget(QLabel(tr("Aperçu")))
@@ -156,10 +207,11 @@ class VideoSignalsDialog(QDialog):
 
         self._redo = QTimer(self, interval=150, singleShot=True)
         self._redo.timeout.connect(self._update_preview)
+        self._redo.timeout.connect(self._refresh)
         self.thr.valueChanged.connect(lambda _v: self._redo.start())
         self.comp.toggled.connect(lambda _v: self._redo.start())
-        self.every.currentIndexChanged.connect(lambda _i: self._clear_preview())
-        self.width_box.currentIndexChanged.connect(lambda _i: self._clear_preview())
+        for box in (self.every, self.width_box):
+            box.currentIndexChanged.connect(lambda _i: (self._clear_preview(), self._refresh()))
         i = self.camera.findText(st.get("camera", ""))
         if i > 0:
             self.camera.setCurrentIndex(i)
@@ -173,19 +225,24 @@ class VideoSignalsDialog(QDialog):
 
     def _load_camera(self, *_):
         self._keep()
-        while self.rois:
-            self._remove(0)
+        self._drop_rois()
         cam = self._cam = self.cam
+        self.segs, self.cur, self.runs, self.run_group = [], 0, [], ""
         self._clear_preview()
         self.info = video_info(cam)
         self.b_run.setEnabled(self.info is not None)
         self.b_prev.setEnabled(self.info is not None)
-        self.group.setText(free_group_name(f"Video {cam.name}", [g.name for g in self.rec.groups]))
+        run = self.state.get("runs", {}).get(cam.name)
+        if run and extend_signal_group is not None and run["group"] in [g.name for g in self.rec.groups]:
+            self.run_group, self.runs = run["group"], G.load_runs(cam, run["list"])
+        self.group.setText(self.run_group or free_group_name(f"Video {cam.name}", [g.name for g in self.rec.groups]))
         self.every.blockSignals(True)
         self.every.clear()
         if self.info is None:
             self.every.blockSignals(False)
             self.img.clear()
+            self.bar.set_camera(0, 1, [])
+            self._refresh()
             self.prev_txt.setText(tr("Aucun fichier vidéo lisible pour cette caméra."))
             return
         fps = self.info["fps"]
@@ -197,12 +254,16 @@ class VideoSignalsDialog(QDialog):
         self.every.setCurrentIndex(int(np.argmin([abs(np.log(fps / k / want)) for k in ks])))
         self.every.blockSignals(False)
         self.size_xy = (UNIT, UNIT * self.info["height"] / self.info["width"])
-        self.prev_t0, im = self._first_image()
+        a, b = G.bounds(cam)
+        self.bar.set_camera(a, b, [(f.start, f.start + span(f)) for f in cam.files])
+        t, im = self._first_image()
         if im is not None:
             self._set_image(im)
+        self.cursor = self.t_img = min(max(t, a), b)
         self.vb.setRange(xRange=(0, self.size_xy[0]), yRange=(0, self.size_xy[1]), padding=0.02)
-        for z in self.state.get("zones", {}).get(cam.name, []):
-            self.add_zone(z["kind"], z)
+        kept = self.state.get("segments", {}).get(cam.name)
+        self.segs = G.load(cam, kept) if kept else G.whole(cam, self.state.get("zones", {}).get(cam.name, []))
+        self._show_segment(G.at(self.segs, self.cursor))
 
     def _first_image(self):
         """(t, image) at the start of the displayed window, or at the first image of the camera."""
@@ -220,7 +281,125 @@ class VideoSignalsDialog(QDialog):
         self.img.setImage(im, levels=(0, 255))
         self.img.setRect(0, 0, *self.size_xy)
 
+    # ------------------------------------------------------------------ time bar and segments
+    def goto(self, t):
+        """Cursor at time t: segment at that time, image read in a thread (only the last one wanted)."""
+        if self.info is None:
+            return
+        a, b = G.bounds(self.cam)
+        self.cursor = min(max(float(t), a), b - 0.5 / self.info["fps"])
+        self._clear_preview()
+        i = G.at(self.segs, self.cursor)
+        if i != self.cur:
+            self._show_segment(i)
+        else:
+            self._refresh()
+        self._want = self.cursor
+        if self.seek is None:
+            self._read_image()
+
+    def _read_image(self):
+        t, cam = self._want, self.cam
+        self._want = None
+        # (overlapping files: the time wanted may be slightly before the first image)
+        def read(_task):
+            return next(iter(video_frames(cam, t - 0.5 / self.info["fps"], None, width=640,
+                                          on_error=lambda *_a: None)), None)
+
+        def done(res, _err):
+            self.seek = None
+            if res is not None and cam is self.cam and self.frames is None:
+                self.t_img = res[0]
+                self._set_image(res[1])
+            if self._want is not None:
+                self._read_image()
+        self.seek = _Task(self, read, done)
+        self.seek.timer.setInterval(15)
+
+    def _drop_rois(self):
+        while self.rois:
+            self._remove(0)
+
+    def _show_segment(self, i):
+        """Zones of segment i on the image."""
+        row = self.zones.currentRow()
+        self.cur = i
+        self._loading = True
+        self._drop_rois()
+        for z in self.segs[i]["zones"]:
+            self.add_zone(z["kind"], z)
+        self._loading = False
+        self.zones.setCurrentRow(min(max(row, 0), len(self.rois) - 1))
+        self._refresh()
+
+    def cut(self):
+        # the image displayed starts the new segment
+        t = self.t_img if 0 <= self.t_img - self.cursor < 1.0 else self.cursor
+        i = G.cut(self.cam, self.segs, t)
+        if i is None:
+            self.seg_txt.setText(tr("Trop près d'une coupure ou d'un bout de la vidéo."))
+            return
+        self.cursor = t
+        self._show_segment(i)
+
+    def merge(self):
+        if self.cur > 0:
+            G.merge(self.segs, self.cur)
+            self._clear_preview()
+            self._show_segment(self.cur - 1)
+
+    def _toggle(self, i):
+        if 0 <= i < len(self.segs):
+            self.segs[i]["on"] = not self.segs[i]["on"]
+            self._refresh()
+
+    def _settings(self) -> dict:
+        return {"every": self.every.currentData(), "threshold": self.thr.value(),
+                "width": self.width_box.currentData(), "compensate": self.comp.isChecked()}
+
+    def _target(self):
+        """Group of the previous computation the segments can be added to, or None."""
+        g = next((g for g in self.rec.groups if g.name == self.group.text().strip()), None)
+        if g is None or g.name != self.run_group or self.info is None or extend_signal_group is None:
+            return None
+        names = M.channel_names([M.Zone(z["name"], []) for z in self.segs[0]["zones"]])
+        fs = self.info["fps"] / self.every.currentData()
+        return g if [c.name for c in g.channels] == names and abs(g.fs / fs - 1) < 1e-3 else None
+
+    def _states(self) -> list:
+        """[(start, end, to analyse, already computed with these zones and settings)]."""
+        runs = self.runs if self._target() is not None else []
+        return [(a, b, s["on"], G.covered(runs, a, b, G.signature(s["zones"], self._settings())))
+                for (a, b), s in zip(G.ranges(self.cam, self.segs), self.segs)]
+
+    def _refresh(self):
+        """Time bar, texts and buttons."""
+        ok = self.info is not None and bool(self.segs)
+        for w in (self.on, self.b_cut, self.b_merge):
+            w.setEnabled(ok)
+        if not ok:
+            self.bar.set_segments([])
+            return
+        states = self._states()
+        self.bar.set_segments(states)
+        self.bar.set_cursor(self.cursor)
+        self.clock.setText(f"<b>{fmt_clock(self.rec.start, self.cursor)}</b>")
+        self.on.setChecked(self.segs[self.cur]["on"])
+        self.b_merge.setEnabled(self.cur > 0)
+        todo = [(a, b) for a, b, on, done in states if on and not done]
+        a, b, _on, done = states[self.cur]
+        self.seg_txt.setText(f"{tr('Morceau')} {self.cur + 1} / {len(states)} ({fmt_duration(b - a)})"
+                             + (f", {tr('déjà analysé')}" if done else "") + "   —   "
+                             + f"{tr('à analyser')} : {len(todo)} ({fmt_duration(sum(b - a for a, b in todo))})")
+        name = self.group.text().strip()
+        self.group_txt.setText(
+            tr("Les morceaux seront ajoutés à ce groupe.") if self._target() is not None else
+            tr("Ce groupe existe déjà, avec d'autres zones ou une autre fréquence : choisir un autre nom.")
+            if name.lower() in {g.name.lower() for g in self.rec.groups} else tr("Nouveau groupe."))
+
+    # ------------------------------------------------------------------ zones
     def add_zone(self, kind, saved=None):
+        """Zone on the image; a new one (saved=None) is added to every segment, at the same place."""
         W, H = self.size_xy
         if saved:
             xy = [(x * W, y * H) for x, y in saved["xy"]]
@@ -250,6 +429,10 @@ class VideoSignalsDialog(QDialog):
         self.zones.addItem(item)
         self.zones.setCurrentItem(item)
         self._recolor()
+        if saved is None:
+            z = self._geometry()[-1]
+            for s in self.segs:
+                s["zones"].append(dict(z))
         self._moved()
 
     def _recolor(self):
@@ -266,17 +449,24 @@ class VideoSignalsDialog(QDialog):
         for _k, _roi, label, it in self.rois:
             if it is item:
                 label.setText(item.text())
+                for s in self.segs:
+                    s["zones"][self.zones.row(item)]["name"] = item.text().strip()
         self._redo.start()
 
     def _moved(self, *_):
         for (_k, _roi, label, _it), z in zip(self.rois, self.zone_list()):
             p = np.array(z.points) * self.size_xy
             label.setPos(p[:, 0].min(), p[:, 1].min())
-        self._redo.start()
+        if not self._loading:
+            self.segs[self.cur]["zones"] = self._geometry()           # this segment only
+            self._redo.start()
 
     def _delete(self):
-        if self.zones.currentRow() >= 0:
-            self._remove(self.zones.currentRow())
+        i = self.zones.currentRow()
+        if i >= 0:
+            for s in self.segs:
+                s["zones"].pop(i)
+            self._remove(i)
             self._recolor()
             self._redo.start()
 
@@ -286,44 +476,36 @@ class VideoSignalsDialog(QDialog):
         self.vb.removeItem(label)
         self.zones.takeItem(i)
 
-    def zone_list(self) -> list:
-        """Zones as polygons, in fractions of the image."""
-        out = []
+    def _geometry(self) -> list:
+        """Zones displayed, as kept (segments.py)."""
+        (W, H), out = self.size_xy, []
         for kind, roi, _label, item in self.rois:
+            z = {"kind": kind, "name": item.text().strip()}
             if kind == "polygon":
-                pts = [p for _n, p in roi.getLocalHandlePositions()]
+                pts = [roi.mapToParent(QPointF(q)) for _n, q in roi.getLocalHandlePositions()]
             else:
-                w, h = roi.size()
-                if kind == "rect":
-                    pts = [QPointF(0, 0), QPointF(w, 0), QPointF(w, h), QPointF(0, h)]
-                else:
-                    a = np.linspace(0, 2 * np.pi, 64, endpoint=False)
-                    pts = [QPointF(w / 2 * (1 + np.cos(x)), h / 2 * (1 + np.sin(x))) for x in a]
-            pts = [roi.mapToParent(QPointF(p)) for p in pts]
-            out.append(M.Zone(item.text().strip(), [(p.x() / self.size_xy[0], p.y() / self.size_xy[1]) for p in pts]))
+                pts = [roi.pos(), roi.size()]
+                z["angle"] = round(float(roi.angle()), 4)
+            z["xy"] = [[round(q.x() / W, 6), round(q.y() / H, 6)] for q in pts]
+            out.append(z)
         return out
 
+    def zone_list(self, zones=None) -> list:
+        """Zones (default: those displayed) as polygons, in fractions of the image."""
+        ratio = self.size_xy[1] / self.size_xy[0]
+        return [M.Zone(z["name"], G.zone_points(z, ratio)) for z in (self._geometry() if zones is None else zones)]
+
     def _keep(self):
-        """Zones and settings -> recording_state (kept with the display)."""
-        if self._cam is None or self.info is None:
+        """Segments and settings -> recording_state (kept with the display)."""
+        if self._cam is None or self.info is None or not self.segs:
             return
-        W, H = self.size_xy
-        saved = []
-        for (kind, roi, _l, item), z in zip(self.rois, self.zone_list()):
-            d = {"kind": kind, "name": item.text().strip()}
-            if kind == "polygon":
-                d["xy"] = [list(p) for p in z.points]
-            else:
-                d["xy"] = [[roi.pos().x() / W, roi.pos().y() / H], [roi.size().x() / W, roi.size().y() / H]]
-                d["angle"] = float(roi.angle())
-            saved.append(d)
-        self.state.setdefault("zones", {})[self._cam.name] = saved
+        self.state.setdefault("segments", {})[self._cam.name] = G.save(self._cam, self.segs)
         self.state["params"] = {"camera": self._cam.name, "rate": self.info["fps"] / self.every.currentData(),
                                 "width": self.width_box.currentData(), "threshold": self.thr.value(),
                                 "compensate": self.comp.isChecked(), "preview_s": self.prev_len.value()}
 
-    def params(self) -> M.MotionParams:
-        return M.MotionParams(self.zone_list(), self.every.currentData(), self.thr.value(),
+    def params(self, zones=None) -> M.MotionParams:
+        return M.MotionParams(self.zone_list(zones), self.every.currentData(), self.thr.value(),
                               self.width_box.currentData(), self.comp.isChecked())
 
     # ------------------------------------------------------------------ preview
@@ -339,7 +521,9 @@ class VideoSignalsDialog(QDialog):
         """Reads the images of the excerpt (thread); the measure is then redone at once when a zone
         or the threshold changes."""
         self._clear_preview()
-        cam, p, t0, t1 = self.cam, self.params(), self.prev_t0, self.prev_t0 + self.prev_len.value()
+        cam, p, t0 = self.cam, self.params(), self.cursor
+        t1 = min(t0 + self.prev_len.value(), G.ranges(cam, self.segs)[self.cur][1])      # this segment only
+        self.prev_t0 = t0
 
         def read(task):
             ts, ims = [], []
@@ -403,18 +587,27 @@ class VideoSignalsDialog(QDialog):
 
     # ------------------------------------------------------------------ computation
     def run(self):
-        cam, p, name = self.cam, self.params(), self.group.text().strip()
+        """Computes the segments to analyse that are not done yet."""
+        cam, name, target = self.cam, self.group.text().strip(), self._target()
 
         def warn(txt):
             QMessageBox.warning(self, self.windowTitle(), txt)
-        names = [z.name.lower() for z in p.zones]
-        if not name or name.lower() in {g.name.lower() for g in self.rec.groups}:
+        names = [z["name"].lower() for z in self.segs[0]["zones"]]
+        if not name or (target is None and name.lower() in {g.name.lower() for g in self.rec.groups}):
             return warn(tr("Nom de groupe vide ou déjà pris."))
         if len(set(names)) < len(names):
             return warn(tr("Deux zones portent le même nom."))
+        parts, sigs = [], []
+        for (a, b, on, done), s in zip(self._states(), self.segs):
+            if on and not done:
+                parts.append((a, b, self.params(s["zones"])))
+                sigs.append((a, b, G.signature(s["zones"], self._settings())))
+        if not parts:
+            return warn(tr("Aucun morceau à analyser : tous sont décochés ou déjà analysés."))
         try:
-            w = min(p.width or self.info["width"], self.info["width"])
-            M.zone_indices(p.zones, max(1, round(w * self.info["height"] / self.info["width"])), w)
+            w = min(parts[0][2].width or self.info["width"], self.info["width"])
+            for _a, _b, p in parts:
+                M.zone_indices(p.zones, max(1, round(w * self.info["height"] / self.info["width"])), w)
         except ValueError as e:
             return warn(str(e))
         problems = exp_problems(self.rec.path)
@@ -424,16 +617,17 @@ class VideoSignalsDialog(QDialog):
         self._keep()
         if not self.app.save_current():
             return
-        t0, t1 = self.app.view if self.period.currentData() == "view" else (None, None)
-        a = max(t0 if t0 is not None else -np.inf, min(f.start for f in cam.files))
-        b = min(t1 if t1 is not None else np.inf, max(f.start + span(f) for f in cam.files))
         out_dir = os.path.join(os.path.dirname(self.rec.path), "Bin")
         start = self.rec.start
 
         def work(task):
-            res = M.compute(cam, p, t0, t1, cancel=lambda: task.stop,
-                            progress=lambda t: setattr(task, "frac", (t - a) / max(b - a, 1e-3)))
-            return res, M.write(res, start, out_dir, name)
+            res = M.compute_parts(cam, parts, cancel=lambda: task.stop, progress=lambda f: setattr(task, "frac", f))
+            drop = []
+            if target is not None and res["pieces"]:          # same group: same clock, parts done again replaced
+                drop, old = M.split_existing(target, start, [x[:2] for x in parts])
+                res["pieces"] += old
+                res["fs"] = target.fs_nominal
+            return res, M.write(res, start, out_dir, name, target.scale if target is not None else 1.0), drop
 
         dlg = QProgressDialog(tr("Mesure du mouvement…"), tr("Annuler"), 0, 1000, self)
         dlg.setWindowModality(Qt.WindowModal)
@@ -454,33 +648,42 @@ class VideoSignalsDialog(QDialog):
             self.task = None
             dlg.canceled.disconnect()
             dlg.close()
-            self._finish(res, err, name, p)
+            self._finish(res, err, name, target, sigs)
         task = self.task = _Task(self, work, done, tick)
         dlg.canceled.connect(lambda: setattr(task, "stop", True))
 
-    def _finish(self, res, err, name, p):
+    def _finish(self, res, err, name, target, sigs):
         if isinstance(err, InterruptedError):
             return
         if err is not None:
             QMessageBox.critical(self, self.windowTitle(), f"{tr('Échec du calcul')} :\n{err}")
             return
-        res, files = res
+        res, files, drop = res
         bad = ""
         if res["errors"]:
             bad = f"{tr('Fichiers vidéo ignorés ou lus en partie')} :\n" + "\n".join(res["errors"])
         if not files:
             QMessageBox.warning(self, self.windowTitle(), f"{tr('Aucune image dans cette période.')}\n{bad}".strip())
             return
-        chans = [(c, "%") for c in M.channel_names(p.zones)]
+        chans = [(c, "%") for c in M.channel_names([M.Zone(z["name"], []) for z in self.segs[0]["zones"]])]
         exp = self.rec.path
+        link = {"camera": self.cam.name} if LINKED else {}
         try:
-            add_signal_group(exp, name, res["fs"], files, chans, "float32")
+            if target is not None:
+                extend_signal_group(exp, name, files, drop)
+            else:
+                add_signal_group(exp, name, res["fs"], files, chans, "float32", **link)
         except Exception as e:                    # noqa: BLE001
             M.remove(files)
             QMessageBox.critical(self, self.windowTitle(), str(e))
             return
         if bad:
             QMessageBox.warning(self, self.windowTitle(), bad)
+        runs = self.runs if target is not None else []
+        for a, b, sig in sigs:
+            runs = G.add_run(runs, a, b, sig)
+        self.state.setdefault("runs", {})[self.cam.name] = {"group": name, "list": G.save_runs(self.cam, runs)}
+        self.app.save_view()                      # kept before the recording is opened again
         self.accept()
         self.app.open_recording(exp, ask_save=False)
         self.app.message(f"{name} : {len(chans)} {tr('voie(s)')}, {res['fs']:.4g} Hz", 12000)

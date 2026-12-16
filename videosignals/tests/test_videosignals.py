@@ -95,6 +95,18 @@ def test_movement_per_zone(tmp_path):
     assert v[(t < 1.95) | (t > 4.15), 0].max() < 0.1 and v[:, 1].max() < 0.1
 
 
+def test_one_piece_per_video_file(tmp_path):
+    """Files that follow each other: one .bin each, without losing the comparison between them."""
+    cam = camera(tmp_path / "a.avi", 40)
+    write_video(tmp_path / "a.avi", 40)
+    write_video(tmp_path / "b.avi", 40)
+    second = camera(tmp_path / "b.avi", 40, start=cam.files[0].start + cam.files[0].duration)
+    cam.files += second.files
+    pieces = M.compute(cam, M.MotionParams([]))["pieces"]
+    assert len(pieces) == 2 and sum(len(t) for t, _v in pieces) == 80 // M.MotionParams([]).every - 1
+    assert abs(pieces[1][0][0] - second.files[0].start) < 1e-3
+
+
 def test_brightness_compensation(tmp_path):
     p = tmp_path / "a.avi"
     write_video(p, 30, flash=20)
@@ -157,6 +169,9 @@ class _App:
     def open_recording(self, path, ask_save=True):
         self.opened.append(path)
 
+    def save_view(self):
+        pass
+
     def message(self, *_a):
         pass
 
@@ -183,7 +198,7 @@ def test_window(tmp_path, monkeypatch):
     from videosignals.dialog import VideoSignalsDialog
     app = _App(make_exp(tmp_path))
     d = VideoSignalsDialog(app)
-    assert d.every.currentData() == 2 and abs(d.prev_t0 - 3) < 1e-3       # 10 Hz; first image of the window
+    assert d.every.currentData() == 2 and abs(d.cursor - 3) < 1e-3       # 10 Hz; first image of the window
     for kind in ("rect", "ellipse", "polygon"):
         d.add_zone(kind)
     d.rois[0][1].setPos((0, 0))
@@ -202,6 +217,8 @@ def test_window(tmp_path, monkeypatch):
     _wait(qt, lambda: app.opened)
     g = load_exp(app.rec.path).groups[-1]
     assert g.name == "Video Top"
+    cam = load_exp(app.rec.path).videos[0]
+    assert g.link and getattr(cam, "link", g.link) == g.link              # follows the resyncs of its camera
     assert [c.name for c in g.channels] == ["Movement Cage", "Movement Zone 2", "Movement Zone 3"]
     app.rec = load_exp(app.rec.path)
     import json
@@ -210,7 +227,7 @@ def test_window(tmp_path, monkeypatch):
     for a, b in zip(z, d2.zone_list(), strict=True):
         assert a.name == b.name
         np.testing.assert_allclose(a.points, b.points, atol=1e-6)
-    assert d2.group.text() == "Video Top 2"
+    assert d2.group.text() == "Video Top" and d2._states()[0][3]           # same group, already done
     d2.reject()
 
 

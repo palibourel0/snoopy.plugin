@@ -4,6 +4,8 @@ as a NEW acquisition group. First measure: movement per zone.
 Level: tool (Menu.TOOLS).
   frames.py : images of a camera with their time in the recording (no GUI)
   motion.py : zones, movement between images, writing of the .bin (no GUI, tested alone)
+  segments.py : cuts in time, zones of each segment, what is already computed (no GUI, tested alone)
+  timeline.py : time bar
   dialog.py : zones drawn on the image, settings, preview, computation
 Videos are only read; the channels are written once to new float32 .bin in Bin/ of the .exp.
 
@@ -17,7 +19,7 @@ from .translations import EN
 class VideoSignalsPlugin(Plugin):
     id = "videosignals"
     name = "Video signals"
-    version = "1.0"
+    version = "1.2"
     author = "SnooPy"
     description = ("Mesure le mouvement dans des zones dessinées sur l'image d'une caméra et l'ajoute à "
                    "l'enregistrement comme de nouvelles voies.")
