@@ -3,7 +3,7 @@
 
 Niveau : création / ajout de signaux (Menu.FILE_IMPORT : Fichier ▸ Importer des signaux).
   reader.py   : lecture du CSV (en-tête, heure, séparateur, fréquence, trous), sans interface
-  importer.py : plan et écriture (nouveaux .bin float32 dans Bin/, nouveau groupe dans le .exp)
+  importer.py : plan et écriture (nouveaux .bin float32 dans Signals/, nouveau groupe dans le .exp)
   dialog.py   : fenêtre d'import
 Le CSV n'est jamais modifié ; une copie de l'ancien .exp est gardée (.bak), les hypnogrammes
 sont prolongés (snoopy.plugin.add_signal_group).
@@ -20,7 +20,7 @@ from .translations import EN
 class TdrPlugin(Plugin):
     id = "tdr"
     name = "TDR import"
-    version = "1.1"
+    version = "1.2"
     author = "SnooPy"
     description = ("Ajoute à un .exp les voies d'un CSV d'enregistreur TDR (profondeur, température), "
                    "placées d'après l'heure du CSV, dans un nouveau groupe d'acquisition.")

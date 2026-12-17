@@ -33,8 +33,8 @@ EN = {
         "Time zone of the times written in the CSV (UTC 0 by default: the TDR clock is in universal time; set the recording's time zone if it was set to local time)",
     'Groupe':
         'Group',
-    "Le CSV n'est pas modifié. Ses mesures sont écrites dans de nouveaux fichiers .bin (dossier Bin du .exp), dans un nouveau groupe d'acquisition placé d'après l'heure du CSV. Une copie du .exp est gardée (.before_append_….bak).":
-        'The CSV is not modified. Its measurements are written to new .bin files (Bin folder of the .exp), in a new acquisition group placed according to the CSV times. A copy of the .exp is kept (.before_append_….bak).',
+    "Le CSV n'est pas modifié. Ses mesures sont écrites dans de nouveaux fichiers .bin (dossier Signals, à côté du .exp), dans un nouveau groupe d'acquisition placé d'après l'heure du CSV. Une copie du .exp est gardée (.before_append_….bak).":
+        'The CSV is not modified. Its measurements are written to new .bin files (Signals folder, next to the .exp), in a new acquisition group placed according to the CSV times. A copy of the .exp is kept (.before_append_….bak).',
     "Ne garder que les mesures comprises entre le début et la fin de l'enregistrement (sinon tout le CSV : l'enregistrement peut s'allonger)":
         'Keep only the measurements between the start and the end of the recording (otherwise the whole CSV: the recording may get longer)',
     'Nom de la voie':

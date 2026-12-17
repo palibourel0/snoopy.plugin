@@ -27,6 +27,11 @@ try:                                              # SnooPy > 0.9.8: segments add
     from snoopy.plugin import extend_signal_group
 except ImportError:
     extend_signal_group = None
+try:
+    from snoopy.plugin import signals_dir
+except ImportError:                     # SnooPy <= 0.9.8
+    def signals_dir(exp):
+        return os.path.join(os.path.dirname(exp), "Bin")
 
 COLORS = ["#7aa2f7", "#e0af68", "#9ece6a", "#bb9af7", "#f7768e", "#7dcfff"]
 # channels linked to their camera: they follow its later resyncs (SnooPy > 0.9.8)
@@ -617,7 +622,7 @@ class VideoSignalsDialog(QDialog):
         self._keep()
         if not self.app.save_current():
             return
-        out_dir = os.path.join(os.path.dirname(self.rec.path), "Bin")
+        out_dir = signals_dir(self.rec.path)
         start = self.rec.start
 
         def work(task):

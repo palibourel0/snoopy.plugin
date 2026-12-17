@@ -7,7 +7,7 @@ Level: tool (Menu.TOOLS).
   segments.py : cuts in time, zones of each segment, what is already computed (no GUI, tested alone)
   timeline.py : time bar
   dialog.py : zones drawn on the image, settings, preview, computation
-Videos are only read; the channels are written once to new float32 .bin in Bin/ of the .exp.
+Videos are only read; the channels are written once to new float32 .bin in Signals/ of the .exp.
 
 External plugin (repository snoopy.plugin): imports only snoopy.plugin from SnooPy.
 """
@@ -19,7 +19,7 @@ from .translations import EN
 class VideoSignalsPlugin(Plugin):
     id = "videosignals"
     name = "Video signals"
-    version = "1.2"
+    version = "1.3"
     author = "SnooPy"
     description = ("Mesure le mouvement dans des zones dessinées sur l'image d'une caméra et l'ajoute à "
                    "l'enregistrement comme de nouvelles voies.")

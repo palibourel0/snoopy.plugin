@@ -82,7 +82,7 @@ class TdrImportDialog(QDialog):
         self.warn.setWordWrap(True)
         self.warn.setStyleSheet(css("color:#e0af68;"))
         note = QLabel(tr("Le CSV n'est pas modifié. Ses mesures sont écrites dans de nouveaux fichiers .bin "
-                         "(dossier Bin du .exp), dans un nouveau groupe d'acquisition placé d'après l'heure "
+                         "(dossier Signals, à côté du .exp), dans un nouveau groupe d'acquisition placé d'après l'heure "
                          "du CSV. Une copie du .exp est gardée (.before_append_….bak).") + " "
                       + tr("Un décalage d'horloge entre enregistreurs se corrige ensuite par le recalage du "
                            "groupe (navigateur : le déverrouiller puis glisser sa ligne)."))

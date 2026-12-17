@@ -144,7 +144,7 @@ def test_add_to_exp_placed_in_time_and_kept(tmp_path):
     assert [c.unit for c in g.channels] == ["°C", "m", "m"]
     seg = g.segments[0]
     assert seg.start_sample / g.fs == pytest.approx(600.0)     # 11:10 = 600 s après le début
-    assert os.path.dirname(seg.path) == os.path.join(str(tmp_path), "Bin")
+    assert os.path.dirname(seg.path) == os.path.join(str(tmp_path), "Signals")
     assert os.path.basename(seg.path) == "W12_TD_2019-12-11_11-10-00-000.bin"
     depth = g.channels[1]
     vals = np.asarray(g.segments[0].data[:5, 1], float) * depth.scale + depth.offset

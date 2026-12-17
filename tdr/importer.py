@@ -1,7 +1,7 @@
 """Ajout des voies d'un CSV TDR (profondeur, température…) à un .exp existant, sans interface.
 
 Le CSV n'est ni modifié ni déplacé. Ses mesures sont écrites en float32 dans de NOUVEAUX
-fichiers .bin (un par morceau régulier, voir reader.py), dans le dossier Bin/ du .exp :
+fichiers .bin (un par morceau régulier, voir reader.py), dans le dossier Signals/ du .exp (Bin/ s'il existe déjà) :
 ``<nom du CSV>_<AAAA-MM-JJ_hh-mm-ss-mmm>.bin`` (jamais d'écrasement). Ils forment un NOUVEAU
 groupe d'acquisition (autre enregistreur : « Time-depth recorder », fréquence du CSV),
 placé dans le temps d'après l'horodatage du CSV, dans le fuseau choisi (UTC par
@@ -20,6 +20,12 @@ from datetime import datetime, timedelta, timezone
 import numpy as np
 
 from .reader import TdrData
+
+try:
+    from snoopy.plugin import signals_dir
+except ImportError:                     # SnooPy <= 0.9.8
+    def signals_dir(exp):
+        return os.path.join(os.path.dirname(exp), "Bin")
 
 DEFAULT_GROUP = "Time-depth recorder"
 
@@ -143,7 +149,7 @@ def plan_tdr(exp_path: str, data: TdrData, utc_offset_h: float | None = 0.0, gro
             plan.errors.append("Aucune mesure du CSV pendant l'enregistrement" if crop else "Aucune mesure")
             return plan
 
-        bdir = os.path.join(os.path.dirname(exp_path), "Bin")
+        bdir = signals_dir(exp_path)
         used = set()
         for p in plan.parts:
             path = os.path.join(bdir, bin_name(data.path, p.tstart))
